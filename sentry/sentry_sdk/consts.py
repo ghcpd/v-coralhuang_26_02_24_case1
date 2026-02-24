@@ -101,6 +101,14 @@ class SPANDATA:
     Example: GET
     """
 
+    HTTP_STATUS_CODE = "http.response.status_code"
+    """
+    The HTTP response status code stored as an integer in span data.
+    This follows Sentry span data conventions and aligns with
+    OpenTelemetry semantic conventions.
+    Example: 200, 404, 503
+    """
+
 
 class OP:
     CACHE_GET_ITEM = "cache.get_item"

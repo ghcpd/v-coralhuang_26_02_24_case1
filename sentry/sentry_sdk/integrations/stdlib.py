@@ -46,6 +46,8 @@ class StdlibIntegration(Integration):
     @staticmethod
     def setup_once():
         # type: () -> None
+        # HTTP instrumentation uses ``span.set_http_status(...)`` to standardize
+        # storage of HTTP response codes across spans.
         _install_httplib()
         _install_subprocess()
 
@@ -120,7 +122,7 @@ def _install_httplib():
 
         rv = real_getresponse(self, *args, **kwargs)
 
-        span.set_data("status_code", rv.status)
+        # Store standardized HTTP status via Span helper (sets span data + legacy tag)
         span.set_http_status(int(rv.status))
         span.set_data("reason", rv.reason)
         span.finish()

@@ -278,7 +278,13 @@ class SentrySpanProcessor(SpanProcessor):  # type: ignore
             status_code = otel_span.attributes.get(
                 SpanAttributes.HTTP_STATUS_CODE, None
             )
-            if status_code:
+            # Fall back to common alternative attribute keys if provided.
+            if status_code is None:
+                status_code = otel_span.attributes.get("http.response.status_code")
+            if status_code is None:
+                status_code = otel_span.attributes.get("http.status_code")
+
+            if status_code is not None:
                 sentry_span.set_http_status(status_code)
 
         elif db_query:
