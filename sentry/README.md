@@ -86,6 +86,46 @@ The old `raven-python` client has entered maintenance mode and was moved [here](
 
 If you're using `raven-python`, we recommend you to migrate to this new SDK. You can find the benefits of migrating and how to do it in our [migration guide](https://docs.sentry.io/platforms/python/migration/).
 
+## HTTP Status Code Storage in Spans
+
+When HTTP integrations (such as `httpx`, `stdlib`, or others) capture HTTP requests, the response status code is stored in the span data using a standardized field. This allows for consistent metrics extraction and alerting across all HTTP operations.
+
+### Standard Field
+
+HTTP response status codes are stored in the span's data dictionary using the field `http.response.status_code` (available as `SPANDATA.HTTP_STATUS_CODE` in the SDK):
+
+```python
+from sentry_sdk.consts import SPANDATA
+
+# Status code is stored as an integer in the span data
+span._data[SPANDATA.HTTP_STATUS_CODE]  # e.g., 200, 404, 500
+```
+
+### Backward Compatibility
+
+For backward compatibility, HTTP status codes are also maintained as a string tag: `http.status_code`:
+
+```python
+# Legacy tag (string format) for backward compatibility
+span._tags["http.status_code"]  # e.g., "200", "404", "500"
+```
+
+### Span Status Mapping
+
+The `set_http_status()` method automatically updates the span's status field based on the HTTP status code:
+
+- **2xx/3xx codes**: Span status is set to `"ok"`
+- **4xx codes**: Span status is set according to the specific code (e.g., `"not_found"` for 404, `"permission_denied"` for 403)
+- **5xx codes**: Span status is set according to the specific code (e.g., `"unavailable"` for 503, `"internal_error"` for 500)
+
+### Metrics and Alerting
+
+The standardized `http.response.status_code` field enables:
+
+- **Metrics extraction**: Easily count requests by status code category (2xx, 4xx, 5xx)
+- **Alerting**: Set up alerts for specific status codes or ranges without additional parsing
+- **Consistency**: All HTTP integrations use the same field name for status codes
+
 ## Contributing to the SDK
 
 Please refer to [CONTRIBUTING.md](CONTRIBUTING.md).
