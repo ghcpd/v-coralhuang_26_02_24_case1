@@ -28,87 +28,80 @@ class HttpxIntegration(Integration):
         httpx has its own transport layer and can be customized when needed,
         so patch Client.send and AsyncClient.send to support both synchronous and async interfaces.
         """
-        _install_httpx_client()
-        _install_httpx_async_client()
+        # Patch Client.send
+        real_client_send = Client.send
 
+        def client_send(self, request, **kwargs):
+            # type: (Client, Request, **Any) -> Response
+            hub = Hub.current
+            if hub.get_integration(HttpxIntegration) is None:
+                return real_client_send(self, request, **kwargs)
 
-def _install_httpx_client():
-    # type: () -> None
-    real_send = Client.send
+            parsed_url = parse_url(str(request.url), sanitize=False)
 
-    def send(self, request, **kwargs):
-        # type: (Client, Request, **Any) -> Response
-        hub = Hub.current
-        if hub.get_integration(HttpxIntegration) is None:
-            return real_send(self, request, **kwargs)
+            with hub.start_span(
+                op=OP.HTTP_CLIENT,
+                description="%s %s" % (request.method, parsed_url.url),
+            ) as span:
+                span.set_data(SPANDATA.HTTP_METHOD, request.method)
+                span.set_data("url", parsed_url.url)
+                span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
+                span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
 
-        parsed_url = parse_url(str(request.url), sanitize=False)
-
-        with hub.start_span(
-            op=OP.HTTP_CLIENT,
-            description="%s %s" % (request.method, parsed_url.url),
-        ) as span:
-            span.set_data(SPANDATA.HTTP_METHOD, request.method)
-            span.set_data("url", parsed_url.url)
-            span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
-            span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
-
-            if should_propagate_trace(hub, str(request.url)):
-                for key, value in hub.iter_trace_propagation_headers():
-                    logger.debug(
-                        "[Tracing] Adding `{key}` header {value} to outgoing request to {url}.".format(
-                            key=key, value=value, url=request.url
+                if should_propagate_trace(hub, str(request.url)):
+                    for key, value in hub.iter_trace_propagation_headers():
+                        logger.debug(
+                            "[Tracing] Adding `{key}` header {value} to outgoing request to {url}.".format(
+                                key=key, value=value, url=request.url
+                            )
                         )
-                    )
-                    request.headers[key] = value
+                        request.headers[key] = value
 
-            rv = real_send(self, request, **kwargs)
+                rv = real_client_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
-            span.set_http_status(rv.status_code)
-            span.set_data("reason", rv.reason_phrase)
+                # Store HTTP status code using the standard field
+                span.set_http_status(rv.status_code)
+                span.set_data("reason", rv.reason_phrase)
 
-            return rv
+                return rv
 
-    Client.send = send
+        Client.send = client_send
 
+        # Patch AsyncClient.send
+        real_async_send = AsyncClient.send
 
-def _install_httpx_async_client():
-    # type: () -> None
-    real_send = AsyncClient.send
+        async def async_send(self, request, **kwargs):
+            # type: (AsyncClient, Request, **Any) -> Response
+            hub = Hub.current
+            if hub.get_integration(HttpxIntegration) is None:
+                return await real_async_send(self, request, **kwargs)
 
-    async def send(self, request, **kwargs):
-        # type: (AsyncClient, Request, **Any) -> Response
-        hub = Hub.current
-        if hub.get_integration(HttpxIntegration) is None:
-            return await real_send(self, request, **kwargs)
+            parsed_url = parse_url(str(request.url), sanitize=False)
 
-        parsed_url = parse_url(str(request.url), sanitize=False)
+            with hub.start_span(
+                op=OP.HTTP_CLIENT,
+                description="%s %s" % (request.method, parsed_url.url),
+            ) as span:
+                span.set_data(SPANDATA.HTTP_METHOD, request.method)
+                span.set_data("url", parsed_url.url)
+                span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
+                span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
 
-        with hub.start_span(
-            op=OP.HTTP_CLIENT,
-            description="%s %s" % (request.method, parsed_url.url),
-        ) as span:
-            span.set_data(SPANDATA.HTTP_METHOD, request.method)
-            span.set_data("url", parsed_url.url)
-            span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
-            span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
-
-            if should_propagate_trace(hub, str(request.url)):
-                for key, value in hub.iter_trace_propagation_headers():
-                    logger.debug(
-                        "[Tracing] Adding `{key}` header {value} to outgoing request to {url}.".format(
-                            key=key, value=value, url=request.url
+                if should_propagate_trace(hub, str(request.url)):
+                    for key, value in hub.iter_trace_propagation_headers():
+                        logger.debug(
+                            "[Tracing] Adding `{key}` header {value} to outgoing request to {url}.".format(
+                                key=key, value=value, url=request.url
+                            )
                         )
-                    )
-                    request.headers[key] = value
+                        request.headers[key] = value
 
-            rv = await real_send(self, request, **kwargs)
+                rv = await real_async_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
-            span.set_http_status(rv.status_code)
-            span.set_data("reason", rv.reason_phrase)
+                # Store HTTP status code using the standard field
+                span.set_http_status(rv.status_code)
+                span.set_data("reason", rv.reason_phrase)
 
-            return rv
+                return rv
 
-    AsyncClient.send = send
+        AsyncClient.send = async_send

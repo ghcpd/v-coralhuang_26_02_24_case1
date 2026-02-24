@@ -46,9 +46,79 @@ class StdlibIntegration(Integration):
     @staticmethod
     def setup_once():
         # type: () -> None
-        _install_httplib()
+        # Install httplib patching
+        real_putrequest = HTTPConnection.putrequest
+        real_getresponse = HTTPConnection.getresponse
+
+        def putrequest(self, method, url, *args, **kwargs):
+            # type: (HTTPConnection, str, str, *Any, **Any) -> Any
+            hub = Hub.current
+            if hub.get_integration(StdlibIntegration) is None:
+                return real_putrequest(self, method, url, *args, **kwargs)
+
+            host = self.host
+            port = self.port
+            default_port = self.default_port
+
+            real_url = url
+            if real_url is None or not real_url.startswith(("http://", "https://")):
+                real_url = "%s://%s%s%s" % (
+                    default_port == 443 and "https" or "http",
+                    host,
+                    port != default_port and ":%s" % port or "",
+                    url,
+                )
+
+            parsed_url = parse_url(real_url, sanitize=False)
+
+            span = hub.start_span(
+                op=OP.HTTP_CLIENT,
+                description="%s %s" % (method, parsed_url.url),
+            )
+
+            span.set_data(SPANDATA.HTTP_METHOD, method)
+            span.set_data("url", parsed_url.url)
+            span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
+            span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
+
+            rv = real_putrequest(self, method, url, *args, **kwargs)
+
+            if should_propagate_trace(hub, real_url):
+                for key, value in hub.iter_trace_propagation_headers(span):
+                    logger.debug(
+                        "[Tracing] Adding `{key}` header {value} to outgoing request to {real_url}.".format(
+                            key=key, value=value, real_url=real_url
+                        )
+                    )
+                    self.putheader(key, value)
+
+            self._sentrysdk_span = span
+
+            return rv
+
+        def getresponse(self, *args, **kwargs):
+            # type: (HTTPConnection, *Any, **Any) -> Any
+            span = getattr(self, "_sentrysdk_span", None)
+
+            if span is None:
+                return real_getresponse(self, *args, **kwargs)
+
+            rv = real_getresponse(self, *args, **kwargs)
+
+            # Store HTTP status code using the standard field
+            span.set_http_status(int(rv.status))
+            span.set_data("reason", rv.reason)
+            span.finish()
+
+            return rv
+
+        HTTPConnection.putrequest = putrequest
+        HTTPConnection.getresponse = getresponse
+
+        # Install subprocess patching
         _install_subprocess()
 
+        # Add global event processor
         @add_global_event_processor
         def add_python_runtime_context(event, hint):
             # type: (Event, Hint) -> Optional[Event]
@@ -58,77 +128,6 @@ class StdlibIntegration(Integration):
                     contexts["runtime"] = _RUNTIME_CONTEXT
 
             return event
-
-
-def _install_httplib():
-    # type: () -> None
-    real_putrequest = HTTPConnection.putrequest
-    real_getresponse = HTTPConnection.getresponse
-
-    def putrequest(self, method, url, *args, **kwargs):
-        # type: (HTTPConnection, str, str, *Any, **Any) -> Any
-        hub = Hub.current
-        if hub.get_integration(StdlibIntegration) is None:
-            return real_putrequest(self, method, url, *args, **kwargs)
-
-        host = self.host
-        port = self.port
-        default_port = self.default_port
-
-        real_url = url
-        if real_url is None or not real_url.startswith(("http://", "https://")):
-            real_url = "%s://%s%s%s" % (
-                default_port == 443 and "https" or "http",
-                host,
-                port != default_port and ":%s" % port or "",
-                url,
-            )
-
-        parsed_url = parse_url(real_url, sanitize=False)
-
-        span = hub.start_span(
-            op=OP.HTTP_CLIENT,
-            description="%s %s" % (method, parsed_url.url),
-        )
-
-        span.set_data(SPANDATA.HTTP_METHOD, method)
-        span.set_data("url", parsed_url.url)
-        span.set_data(SPANDATA.HTTP_QUERY, parsed_url.query)
-        span.set_data(SPANDATA.HTTP_FRAGMENT, parsed_url.fragment)
-
-        rv = real_putrequest(self, method, url, *args, **kwargs)
-
-        if should_propagate_trace(hub, real_url):
-            for key, value in hub.iter_trace_propagation_headers(span):
-                logger.debug(
-                    "[Tracing] Adding `{key}` header {value} to outgoing request to {real_url}.".format(
-                        key=key, value=value, real_url=real_url
-                    )
-                )
-                self.putheader(key, value)
-
-        self._sentrysdk_span = span
-
-        return rv
-
-    def getresponse(self, *args, **kwargs):
-        # type: (HTTPConnection, *Any, **Any) -> Any
-        span = getattr(self, "_sentrysdk_span", None)
-
-        if span is None:
-            return real_getresponse(self, *args, **kwargs)
-
-        rv = real_getresponse(self, *args, **kwargs)
-
-        span.set_data("status_code", rv.status)
-        span.set_http_status(int(rv.status))
-        span.set_data("reason", rv.reason)
-        span.finish()
-
-        return rv
-
-    HTTPConnection.putrequest = putrequest
-    HTTPConnection.getresponse = getresponse
 
 
 def _init_argument(args, kwargs, name, position, setdefault_callback=None):

@@ -101,6 +101,13 @@ class SPANDATA:
     Example: GET
     """
 
+    HTTP_STATUS_CODE = "http.response.status_code"
+    """
+    The HTTP response status code.
+    See: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/trace/semantic_conventions/http.md
+    Example: 200
+    """
+
 
 class OP:
     CACHE_GET_ITEM = "cache.get_item"
