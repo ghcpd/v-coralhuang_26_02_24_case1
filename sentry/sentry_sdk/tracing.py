@@ -4,7 +4,7 @@ import random
 from datetime import datetime, timedelta
 
 import sentry_sdk
-from sentry_sdk.consts import INSTRUMENTER
+from sentry_sdk.consts import INSTRUMENTER, SPANDATA
 from sentry_sdk.utils import is_valid_sample_rate, logger, nanosecond_time
 from sentry_sdk._compat import PY2
 from sentry_sdk._types import TYPE_CHECKING
@@ -370,8 +370,25 @@ class Span(object):
 
     def set_http_status(self, http_status):
         # type: (int) -> None
-        self.set_tag("http.status_code", str(http_status))
+        # Normalize type to int for span data; keep legacy tag as string for compatibility.
+        try:
+            normalized_http_status = int(http_status)
+        except Exception:
+            # If we cannot coerce the status code, bail out early to avoid
+            # corrupting span data, but still mark as unknown error.
+            self.set_status("unknown_error")
+            return
 
+        # Store in standardized span data field (non-indexed) for consistency
+        # and downstream metrics extraction.
+        # NOTE: keep the legacy tag for backwards compatibility, but do not
+        # introduce any new tags to avoid indexing cost.
+        self.set_data(SPANDATA.HTTP_STATUS_CODE, normalized_http_status)
+
+        # Legacy compatibility tag (string-typed)
+        self.set_tag("http.status_code", str(normalized_http_status))
+
+        http_status = normalized_http_status
         if http_status < 400:
             self.set_status("ok")
         elif 400 <= http_status < 500:

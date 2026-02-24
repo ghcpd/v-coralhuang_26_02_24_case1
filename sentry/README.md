@@ -48,6 +48,32 @@ capture_message("Hello World")  # Will create an event in Sentry.
 raise ValueError()  # Will also create an event in Sentry.
 ```
 
+### 🔧 HTTP span status codes (standardized)
+
+HTTP response codes are now stored in **one** standardized place in span data:
+
+- **Field**: `SPANDATA.HTTP_STATUS_CODE` → `"http.response.status_code"`
+- **Type**: `int` in `span._data` (non-indexed, safe for metrics extraction)
+- **Helper**: call `span.set_http_status(code)` or `transaction.set_http_status(code)`
+- **Legacy tag**: `http.status_code` (string) is still set for backward compatibility
+- **Span status mapping**: `set_http_status` also maps 4xx/5xx classes to Sentry span statuses (e.g., `404 → not_found`, `503 → unavailable`).
+- **OpenTelemetry**: the OTel span processor reads `http.status_code` attributes and calls the same helper, so converted spans follow the same convention.
+
+Example:
+
+```python
+from sentry_sdk.tracing import Span
+from sentry_sdk.consts import SPANDATA
+
+span = Span()
+span.set_http_status(503)
+assert span._data[SPANDATA.HTTP_STATUS_CODE] == 503  # int
+assert span._tags["http.status_code"] == "503"      # legacy tag
+assert span.status == "unavailable"                  # derived span status
+```
+
+> Heads-up: avoid setting `span.set_data("status_code", ...)` directly. Use `set_http_status` so metrics, alerts, and integrations stay aligned.
+
 - To learn more about how to use the SDK [refer to our docs](https://docs.sentry.io/platforms/python/)
 - Are you coming from raven-python? [Use this migration guide](https://docs.sentry.io/platforms/python/migration/)
 - To learn about internals use the [API Reference](https://getsentry.github.io/sentry-python/)

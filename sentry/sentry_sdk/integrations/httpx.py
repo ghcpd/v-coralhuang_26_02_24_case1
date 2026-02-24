@@ -27,6 +27,9 @@ class HttpxIntegration(Integration):
         """
         httpx has its own transport layer and can be customized when needed,
         so patch Client.send and AsyncClient.send to support both synchronous and async interfaces.
+
+        NOTE: instrumentation uses ``span.set_http_status(...)`` to normalize
+        and store HTTP response codes in a single standardized location.
         """
         _install_httpx_client()
         _install_httpx_async_client()
@@ -64,7 +67,7 @@ def _install_httpx_client():
 
             rv = real_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
+            # Store standardized HTTP status via Span helper (sets span data + tag)
             span.set_http_status(rv.status_code)
             span.set_data("reason", rv.reason_phrase)
 
@@ -105,7 +108,7 @@ def _install_httpx_async_client():
 
             rv = await real_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
+            # Store standardized HTTP status via Span helper (sets span data + tag)
             span.set_http_status(rv.status_code)
             span.set_data("reason", rv.reason_phrase)
 
