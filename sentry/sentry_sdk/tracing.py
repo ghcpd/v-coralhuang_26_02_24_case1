@@ -4,7 +4,7 @@ import random
 from datetime import datetime, timedelta
 
 import sentry_sdk
-from sentry_sdk.consts import INSTRUMENTER
+from sentry_sdk.consts import INSTRUMENTER, SPANDATA
 from sentry_sdk.utils import is_valid_sample_rate, logger, nanosecond_time
 from sentry_sdk._compat import PY2
 from sentry_sdk._types import TYPE_CHECKING
@@ -370,8 +370,32 @@ class Span(object):
 
     def set_http_status(self, http_status):
         # type: (int) -> None
+        """
+        Update the span with an HTTP status code.
+
+        Historically we stored the status code as a tag `http.status_code` and
+        in various integrations as ``span.set_data("status_code", ...)`` which
+        led to fragmentation and inconsistent querying.  Going forward the
+        canonical location for the status code is ``data[SPANDATA.HTTP_STATUS_CODE]``
+        (an integer) while we continue to emit the old tag for backwards
+        compatibility.  Integrations should call this method instead of writing
+        the value directly; consuming code may rely on both the tag and the
+        new field for metrics and alerting.
+        """
+
+        # record in the standardized data field as an integer
+        try:
+            code_int = int(http_status)
+        except Exception:
+            # be forgiving with types; tests expect an int but we store what we
+            # can convert
+            code_int = http_status
+        self._data[SPANDATA.HTTP_STATUS_CODE] = code_int
+
+        # legacy tag for compatibility, non-integer
         self.set_tag("http.status_code", str(http_status))
 
+        # update span status following previous semantics
         if http_status < 400:
             self.set_status("ok")
         elif 400 <= http_status < 500:

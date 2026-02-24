@@ -21,6 +21,13 @@ __all__ = ["HttpxIntegration"]
 class HttpxIntegration(Integration):
     identifier = "httpx"
 
+    # This integration uses ``span.set_http_status`` to record response codes
+    # so that the value ends up in the standardized ``data`` field (see
+    # ``SPANDATA.HTTP_STATUS_CODE``).  Older SDK releases wrote the status code
+    # directly into span data under a key called ``status_code``; that pattern
+    # no longer appears in modern versions and helpers should always use
+    # ``set_http_status``.
+
     @staticmethod
     def setup_once():
         # type: () -> None
@@ -64,7 +71,7 @@ def _install_httpx_client():
 
             rv = real_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
+            # record HTTP status using helper which also sets the legacy tag
             span.set_http_status(rv.status_code)
             span.set_data("reason", rv.reason_phrase)
 
@@ -105,7 +112,6 @@ def _install_httpx_async_client():
 
             rv = await real_send(self, request, **kwargs)
 
-            span.set_data("status_code", rv.status_code)
             span.set_http_status(rv.status_code)
             span.set_data("reason", rv.reason_phrase)
 
