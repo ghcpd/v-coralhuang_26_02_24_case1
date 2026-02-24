@@ -86,6 +86,26 @@ The old `raven-python` client has entered maintenance mode and was moved [here](
 
 If you're using `raven-python`, we recommend you to migrate to this new SDK. You can find the benefits of migrating and how to do it in our [migration guide](https://docs.sentry.io/platforms/python/migration/).
 
+## HTTP status codes in spans
+
+To improve observability and to make metrics extraction consistent across
+integrations, the HTTP response status code for client and server spans is
+now stored in a single, standardized location.  The SDK exposes a constant
+`SPANDATA.HTTP_STATUS_CODE` (value ``"http.response.status_code"``) which is
+used as a key in the span's ``data`` map.  The value is the integer status
+code returned by the HTTP request, e.g. ``200``.
+
+All existing helper methods such as :meth:`sentry_sdk.tracing.Span.set_http_status`
+and the various HTTP integrations (``httpx``, ``stdlib``, ``aiohttp``, etc.)
+use this field automatically.  They also continue to emit the legacy tag
+``http.status_code`` for backwards compatibility; however you should not rely
+on the tag for new metrics or alerts as it may be indexed differently.
+
+Directly writing to ``span.data['status_code']`` or ``span.set_data()`` with
+that key is discouraged and has been removed from the official integrations.
+Instead always call ``span.set_http_status(...)`` so the SDK can maintain the
+correct mapping and types.
+
 ## Contributing to the SDK
 
 Please refer to [CONTRIBUTING.md](CONTRIBUTING.md).

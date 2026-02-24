@@ -101,6 +101,15 @@ class SPANDATA:
     Example: GET
     """
 
+    HTTP_STATUS_CODE = "http.response.status_code"
+    """
+    The HTTP response status code returned by the request.
+    This is the new, standardized location for the status code and is stored
+    in the span's ``data`` map as an integer.  Legacy SDKs also set a tag
+    ``http.status_code`` for backwards compatibility; we continue to emit that
+    tag but it should not be used for new metrics.
+    """
+
 
 class OP:
     CACHE_GET_ITEM = "cache.get_item"

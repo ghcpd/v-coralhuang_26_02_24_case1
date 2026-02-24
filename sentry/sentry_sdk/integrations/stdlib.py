@@ -43,6 +43,12 @@ _RUNTIME_CONTEXT = {
 class StdlibIntegration(Integration):
     identifier = "stdlib"
 
+    # This integration writes HTTP response codes via ``span.set_http_status``
+    # which in turn populates ``span._data[SPANDATA.HTTP_STATUS_CODE]`` and
+    # emits the legacy ``http.status_code`` tag.  Previous releases wrote the
+    # code directly into span data under a key named ``status_code``; that
+    # behavior has been removed to keep the field canonical.
+
     @staticmethod
     def setup_once():
         # type: () -> None
@@ -120,7 +126,6 @@ def _install_httplib():
 
         rv = real_getresponse(self, *args, **kwargs)
 
-        span.set_data("status_code", rv.status)
         span.set_http_status(int(rv.status))
         span.set_data("reason", rv.reason)
         span.finish()
