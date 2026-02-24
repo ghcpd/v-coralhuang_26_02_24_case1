@@ -4,7 +4,7 @@ import random
 from datetime import datetime, timedelta
 
 import sentry_sdk
-from sentry_sdk.consts import INSTRUMENTER
+from sentry_sdk.consts import INSTRUMENTER, SPANDATA
 from sentry_sdk.utils import is_valid_sample_rate, logger, nanosecond_time
 from sentry_sdk._compat import PY2
 from sentry_sdk._types import TYPE_CHECKING
@@ -370,31 +370,43 @@ class Span(object):
 
     def set_http_status(self, http_status):
         # type: (int) -> None
-        self.set_tag("http.status_code", str(http_status))
+        try:
+            normalized_http_status = int(http_status)
+        except (TypeError, ValueError):
+            logger.debug(
+                "Invalid http_status provided to set_http_status: %r", http_status
+            )
+            return
 
-        if http_status < 400:
+        # Store standardized span data field (non-indexed) as int
+        self.set_data(SPANDATA.HTTP_STATUS_CODE, normalized_http_status)
+
+        # Maintain legacy tag (indexed) for backwards compatibility / alerting
+        self.set_tag("http.status_code", str(normalized_http_status))
+
+        if normalized_http_status < 400:
             self.set_status("ok")
-        elif 400 <= http_status < 500:
-            if http_status == 403:
+        elif 400 <= normalized_http_status < 500:
+            if normalized_http_status == 403:
                 self.set_status("permission_denied")
-            elif http_status == 404:
+            elif normalized_http_status == 404:
                 self.set_status("not_found")
-            elif http_status == 429:
+            elif normalized_http_status == 429:
                 self.set_status("resource_exhausted")
-            elif http_status == 413:
+            elif normalized_http_status == 413:
                 self.set_status("failed_precondition")
-            elif http_status == 401:
+            elif normalized_http_status == 401:
                 self.set_status("unauthenticated")
-            elif http_status == 409:
+            elif normalized_http_status == 409:
                 self.set_status("already_exists")
             else:
                 self.set_status("invalid_argument")
-        elif 500 <= http_status < 600:
-            if http_status == 504:
+        elif 500 <= normalized_http_status < 600:
+            if normalized_http_status == 504:
                 self.set_status("deadline_exceeded")
-            elif http_status == 501:
+            elif normalized_http_status == 501:
                 self.set_status("unimplemented")
-            elif http_status == 503:
+            elif normalized_http_status == 503:
                 self.set_status("unavailable")
             else:
                 self.set_status("internal_error")

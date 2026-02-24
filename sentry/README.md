@@ -48,6 +48,15 @@ capture_message("Hello World")  # Will create an event in Sentry.
 raise ValueError()  # Will also create an event in Sentry.
 ```
 
+### HTTP status codes in spans
+
+- ✅ Preferred location (non-indexed): `span.set_http_status(status_code)` now stores the integer value under `span._data["http.response.status_code"]` following Sentry span data conventions.
+- 🔁 Backward compatibility (indexed): the legacy tag `span._tags["http.status_code"]` is still set (as a string) for existing dashboards, metrics, and alerting that rely on tags.
+- 📊 Metrics & alerting: continue grouping by `http.status_code` for 2xx/4xx/5xx level alerting; the data field gives you a single standardized place for analytics/export.
+- 🧩 Integrations: built-in HTTP integrations (e.g., `httpx`, `stdlib/httplib`, OpenTelemetry bridge) have been updated to call `span.set_http_status(...)` instead of writing ad-hoc fields.
+
+> For custom instrumentation, call `span.set_http_status(418)` to set both the standardized span data field and the legacy tag while keeping span status in sync.
+
 - To learn more about how to use the SDK [refer to our docs](https://docs.sentry.io/platforms/python/)
 - Are you coming from raven-python? [Use this migration guide](https://docs.sentry.io/platforms/python/migration/)
 - To learn about internals use the [API Reference](https://getsentry.github.io/sentry-python/)
