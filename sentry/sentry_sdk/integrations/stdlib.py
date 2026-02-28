@@ -46,6 +46,7 @@ class StdlibIntegration(Integration):
     @staticmethod
     def setup_once():
         # type: () -> None
+        # The patched HTTPConnection hooks call ``span.set_http_status(...)`` to normalize status handling.
         _install_httplib()
         _install_subprocess()
 
@@ -120,7 +121,6 @@ def _install_httplib():
 
         rv = real_getresponse(self, *args, **kwargs)
 
-        span.set_data("status_code", rv.status)
         span.set_http_status(int(rv.status))
         span.set_data("reason", rv.reason)
         span.finish()

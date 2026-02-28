@@ -240,6 +240,9 @@ class SentrySpanProcessor(SpanProcessor):  # type: ignore
         This should eventually happen on the server when ingesting the spans.
         """
         for key, val in otel_span.attributes.items():
+            # HTTP status code is handled via set_http_status to standardize span data
+            if key == SpanAttributes.HTTP_STATUS_CODE:
+                continue
             sentry_span.set_data(key, val)
 
         sentry_span.set_data("otel.kind", otel_span.kind)

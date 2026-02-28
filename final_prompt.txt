@@ -1,0 +1,9 @@
+The codebase has several HTTP-related integrations (httpx, stdlib, requests, OpenTelemetry, etc.). Right now, the HTTP status code is being stored in different places and in different ways. This inconsistency is causing test failures and making metrics extraction harder than it needs to be.
+
+There are already failing tests in the repository related to this problem.
+
+Your task is to clean this up so the HTTP response status code lives in one clear, standardized place in spans, follows the existing span schema and observability conventions, and can still be used for metrics and alerting (for example, telling 2xx, 4xx, and 5xx apart). The solution should not introduce extra indexing cost and should not break backward compatibility. OpenTelemetry data should follow the same rule when it is converted into spans.
+
+After your changes, all existing failing tests must pass and no new failures should be introduced. You must actually run the full test suite to confirm this.
+
+Finally, update the README to explain how the HTTP status code is stored in spans going forward.

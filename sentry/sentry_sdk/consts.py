@@ -101,6 +101,12 @@ class SPANDATA:
     Example: GET
     """
 
+    HTTP_STATUS_CODE = "http.response.status_code"
+    """
+    The HTTP response status code.
+    Example: 200
+    """
+
 
 class OP:
     CACHE_GET_ITEM = "cache.get_item"
